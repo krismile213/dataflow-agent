@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataFlow Agent · 数据处理全流程 Agent</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --border: #e3e8ef;
+    --primary: #2563eb; --primary-dark: #1d4ed8;
+    --ok: #16a34a; --run: #d97706; --err: #dc2626;
+    --text: #1f2937; --muted: #6b7280;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #fff; padding: 18px 28px;
+    display: flex; align-items: baseline; gap: 14px;
+  }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header p { font-size: 13px; opacity: .85; }
+  main {
+    display: grid; grid-template-columns: 380px 1fr;
+    gap: 20px; padding: 20px 28px; max-width: 1400px; margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px; margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  }
+  .card h2 { font-size: 15px; margin-bottom: 14px; color: var(--primary-dark); }
+  input[type="file"] {
+    width: 100%; padding: 10px; border: 1px dashed var(--border);
+    border-radius: 8px; background: #fafbfc; font-size: 13px;
+  }
+  textarea {
+    width: 100%; margin-top: 10px; padding: 10px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: 13px; resize: vertical; min-height: 70px;
+    font-family: inherit;
+  }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  button {
+    width: 100%; margin-top: 14px; padding: 11px; border: none; border-radius: 8px;
+    background: var(--primary); color: #fff; font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: background .15s;
+  }
+  button:hover { background: var(--primary-dark); }
+  button:disabled { background: #93b4f0; cursor: not-allowed; }
+  .step {
+    list-style: none; padding: 8px 10px; margin-bottom: 6px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; background: #fafbfc;
+  }
+  .step .head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .step .status { margin-left: auto; font-size: 12px; }
+  .step.pending .status { color: var(--muted); }
+  .step.running { border-color: var(--run); background: #fffbeb; }
+  .step.running .status { color: var(--run); }
+  .step.done { border-color: #bbe7c5; background: #f0fdf4; }
+  .step.done .status { color: var(--ok); }
+  .step.failed { border-color: var(--err); background: #fef2f2; }
+  .step.failed .status { color: var(--err); }
+  .step .detail { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .banner {
+    padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 14px;
+  }
+  .banner.ok { background: #f0fdf4; color: var(--ok); border: 1px solid #bbe7c5; }
+  .banner.err { background: #fef2f2; color: var(--err); border: 1px solid #fecaca; }
+  .banner.run { background: #fffbeb; color: var(--run); border: 1px solid #fde68a; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .chart-box { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
+  .chart-box img { width: 100%; display: block; cursor: zoom-in; }
+  .chart-box figcaption { padding: 8px 10px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+  .links { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .links a {
+    padding: 9px 16px; border-radius: 8px; text-decoration: none; font-size: 13px; font-weight: 600;
+    background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe;
+  }
+  .links a:hover { background: #dbeafe; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none;
+    align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  .modal img { max-width: 92vw; max-height: 88vh; border-radius: 8px; background: #fff; }
+  .modal.open { display: flex; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 12.5px; }
+  th, td { border: 1px solid var(--border); padding: 7px 9px; text-align: left; }
+  th { background: #f8fafc; font-weight: 600; }
+  .meta { font-size: 12.5px; color: var(--muted); line-height: 1.7; margin-top: 8px; }
+  .chart-item { margin-bottom: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 6px; background: #fff; }
+  .sub-title { font-size: 14px; font-weight: 600; margin: 18px 0 8px; color: var(--primary-dark); }
+</style>
+</head>
+<body>
+<div id="loginCard" style="max-width:360px;margin:12vh auto;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;box-shadow:0 2px 8px rgba(0,0,0,.06)">
+  <h2 style="font-size:18px;margin-bottom:6px">DataFlow Agent 登录</h2>
+  <p style="font-size:13px;color:var(--muted);margin-bottom:16px">数据处理全流程 Agent · 多用户版</p>
+  <input id="authUser" placeholder="用户名" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;margin-bottom:10px">
+  <input id="authPass" type="password" placeholder="密码（至少 6 位）" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:14px;margin-bottom:14px">
+  <button id="btnLogin" onclick="authAction('login')" style="width:100%;padding:11px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;font-weight:600;cursor:pointer">登 录</button>
+  <button id="btnRegister" onclick="authAction('register')" style="width:100%;padding:11px;margin-top:8px;border:1px solid var(--primary);border-radius:8px;background:#fff;color:var(--primary);font-size:14px;font-weight:600;cursor:pointer">注册新账号</button>
+  <div id="authMsg" style="margin-top:12px;font-size:13px;color:var(--err)"></div>
+</div>
+
+<div id="app" hidden>
+<header>
+  <h1>DataFlow Agent</h1>
+  <p>上传数据 → 自动清洗 / 分析 / 建模 / 出图 → 生成报告</p>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>① 上传数据并下达指令</h2>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple>
+      <div style="margin-top:10px;font-size:12.5px;color:var(--muted)" id="joinHint">
+        多文件对比：选中 <b>2 个文件</b>（第一个为主文件），并填写下面的关联列
+      </div>
+      <div id="joinBox" style="display:flex;gap:8px;margin-top:8px">
+        <input id="joinLeft" placeholder="主文件关联列（如：品类）" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:13px">
+        <input id="joinRight" placeholder="关联文件关联列（如：品类）" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:13px">
+      </div>
+      <textarea id="instruction" placeholder="分析指令（可选）
+例如：分析各品类销量趋势与损耗情况，找出强相关字段"></textarea>
+      <div style="margin-top:10px;font-size:13px;color:var(--muted)">或直接从数据库取数（NL2SQL，填写后忽略上方文件）：</div>
+      <textarea id="dbQuestion" placeholder="数据库查询问题（可选）
+例如：统计华北地区的销售总额并按月分组"></textarea>
+      <label class="check"><input type="checkbox" id="modeling" checked> 启用趋势建模（OLS 回归 + 未来 3 期预测）</label>
+      <button id="submit" onclick="submitTask()">开始分析</button>
+    </div>
+
+    <div class="card">
+      <h2>② 执行进度（SSE 实时）</h2>
+      <div id="banner"></div>
+      <ol id="steps" style="list-style:none"></ol>
+    </div>
+
+    <div class="card">
+      <h2>📚 历史任务（重启后仍在）</h2>
+      <div id="historyList" style="max-height:320px;overflow:auto;font-size:13px"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="card" id="resultCard" hidden>
+      <h2>③ 分析结果</h2>
+      <div class="meta" id="meta"></div>
+      <div class="meta" id="planBox" hidden></div>
+      <div class="meta" id="attrBox" hidden></div>
+      <div class="links" id="links"></div>
+      <div id="modelTable"></div>
+
+      <div class="sub-title">交互式图表（可悬停 / 缩放）</div>
+      <div class="chart-item" id="chartDist" style="height:320px"></div>
+      <div class="chart-item" id="chartCorr" style="height:380px"></div>
+      <div class="chart-item" id="chartTrend" style="height:320px"></div>
+      <div class="chart-item" id="chartCats" style="height:300px"></div>
+
+      <div class="sub-title">静态图表（PNG 原图，点击放大）</div>
+      <div class="charts" id="charts" style="margin-top:8px"></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal" onclick="this.classList.remove('open')">
+  <img id="modalImg" alt="大图预览">
+</div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// ---------- 认证（多用户）----------
+let token = localStorage.getItem("dfa_token") || "";
+let username = localStorage.getItem("dfa_user") || "";
+
+function authAction(mode) {
+  const u = $("authUser").value.trim();
+  const p = $("authPass").value;
+  if (!u || !p) { $("authMsg").textContent = "请输入用户名与密码"; return; }
+  fetch(`/api/auth/${mode}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: u, password: p }),
+  }).then(async (resp) => {
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { $("authMsg").textContent = data.detail || "操作失败"; return; }
+    token = data.token;
+    username = data.user.username;
+    localStorage.setItem("dfa_token", token);
+    localStorage.setItem("dfa_user", username);
+    $("authMsg").textContent = "";
+    showApp();
+  }).catch(() => { $("authMsg").textContent = "网络错误"; });
+}
+
+function showApp() {
+  $("loginCard").hidden = true;
+  $("app").hidden = false;
+  $("app").querySelector("header p").textContent = `多用户版 · 当前用户：${username} ｜ 上传数据 → 自动清洗/分析/建模/出图 → 生成报告`;
+  loadHistory();
+}
+
+function authHeaders(extra = {}) {
+  return token ? { ...extra, "Authorization": `Bearer ${token}` } : extra;
+}
+
+// 浏览器原生请求（img/a 标签）无法带 Header，统一用 ?token=
+function fileUrl(rel) {
+  return `/api/task/${sessionId}/files/${rel}?token=${encodeURIComponent(token)}`;
+}
+
+if (token) showApp();
+const NODE_NAMES = {
+  load: "读取数据", profile: "数据探查", clean: "数据清洗",
+  analyze: "统计分析", model: "趋势建模", visualize: "可视化出图",
+  insight: "智能解读", report: "生成报告",
+};
+let sessionId = null;
+let es = null;
+
+function setBanner(type, text) {
+  const b = $("banner");
+  b.className = "banner " + type;
+  b.textContent = text;
+}
+
+function ensureStep(node) {
+  let li = document.querySelector(`.step[data-node="${node}"]`);
+  if (li) return li;
+  li = document.createElement("li");
+  li.className = "step pending";
+  li.dataset.node = node;
+  li.innerHTML = `<div class="head"><span>${NODE_NAMES[node] || node}</span><span class="status">等待中</span></div><div class="detail"></div>`;
+  $("steps").appendChild(li);
+  return li;
+}
+
+function handleEvent(ev) {
+  if (ev.type === "node_start") {
+    const li = ensureStep(ev.node);
+    li.className = "step running";
+    li.querySelector(".status").textContent = "执行中…";
+    setBanner("run", `正在执行：${NODE_NAMES[ev.node] || ev.node}`);
+  } else if (ev.type === "step") {
+    const li = ensureStep(currentNode() || "load");
+    const d = li.querySelector(".detail");
+    d.textContent = ev.detail || "";
+  } else if (ev.type === "node_end") {
+    const li = ensureStep(ev.node);
+    li.className = "step done";
+    li.querySelector(".status").textContent = `完成（${ev.seconds}s）`;
+  } else if (ev.type === "done") {
+    setBanner("ok", "✅ 分析完成，报告已生成");
+    es && es.close();
+    renderResult(ev);
+  } else if (ev.type === "error") {
+    setBanner("err", `❌ 分析失败：${ev.message}`);
+    es && es.close();
+    $("submit").disabled = false;
+  }
+}
+
+let _lastNode = null;
+function currentNode() { return _lastNode; }
+
+async function submitTask() {
+  const fileList = $("file").files;
+  const dbQ = $("dbQuestion").value.trim();
+  if (!fileList.length && !dbQ) { setBanner("err", "请选择数据文件，或填写数据库查询问题"); return; }
+
+  const fd = new FormData();
+  if (fileList.length === 1) {
+    fd.append("files", fileList[0]);
+  } else if (fileList.length > 1) {
+    const lk = $("joinLeft").value.trim();
+    const rk = $("joinRight").value.trim();
+    if (!lk || !rk) { setBanner("err", "多文件分析请填写两个文件的关联列"); return; }
+    for (const f of fileList) fd.append("files", f);
+    fd.append("join_config", JSON.stringify({
+      main_index: 0,
+      joins: [{ file_index: 1, left_key: lk, right_key: rk, how: "inner" }],
+    }));
+  }
+  if (dbQ) fd.append("db_question", dbQ);
+  fd.append("instruction", $("instruction").value.trim());
+  fd.append("needs_modeling", $("modeling").checked);
+
+  $("submit").disabled = true;
+  $("steps").innerHTML = "";
+  $("resultCard").hidden = true;
+  setBanner("run", "正在上传并创建任务…");
+
+  try {
+    const resp = await fetch("/api/task", { method: "POST", headers: authHeaders(), body: fd });
+    const data = await resp.json();
+    if (resp.status === 401) { $("authMsg").textContent = "登录已过期，请重新登录"; logout(); return; }
+    if (!resp.ok) throw new Error(data.detail || "创建任务失败");
+    sessionId = data.session_id;
+    setBanner("run", `任务已创建（${data.queued ? "已入队，等待 Worker 执行" : "正在执行"}）：${sessionId}`);
+    connectSSE(sessionId);
+    startPolling(sessionId);
+  } catch (err) {
+    setBanner("err", err.message);
+    $("submit").disabled = false;
+  }
+}
+
+function logout() {
+  token = "";
+  localStorage.removeItem("dfa_token");
+  $("loginCard").hidden = false;
+  $("app").hidden = true;
+}
+
+function connectSSE(sid) {
+  if (es) es.close();
+  es = new EventSource(`/api/task/${sid}/stream?token=${encodeURIComponent(token)}`);
+  es.onmessage = (e) => {
+    if (e.data.startsWith(":")) return; // keepalive
+    try {
+      const ev = JSON.parse(e.data);
+      handleEvent(ev);
+      if (ev.type === "done") stopPolling();
+    } catch (_) {}
+  };
+  es.onerror = () => { /* 断线由服务端保活机制处理 */ };
+}
+
+// ---------- 结果轮询兜底 ----------
+// 队列模式下 Worker 在独立进程执行，其进度事件无法到达本进程的 SSE 总线，
+// 因此 SSE 之外再定时轮询结果，任务完成即自动渲染（解决"等待执行"不更新）。
+let pollTimer = null;
+
+function startPolling(sid) {
+  stopPolling();
+  let tries = 0;
+  pollTimer = setInterval(async () => {
+    tries += 1;
+    try {
+      const resp = await fetch(`/api/task/${sid}/result`, { headers: authHeaders() });
+      if (resp.status === 200) {
+        const data = await resp.json();
+        stopPolling();
+        setBanner("ok", "✅ 分析完成，报告已生成");
+        renderResult(data);
+        loadHistory();
+      } else if (tries > 10) {
+        // 轮询超 30s：提示大数据处理中
+        setBanner("run", `⏳ 正在处理大数据（读取/分析大型文件可能需要几分钟，请耐心等待）…`);
+      }
+    } catch (_) { /* 网络抖动忽略，下轮重试 */ }
+  }, 3000);
+}
+
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+function renderResult(ev) {
+  $("submit").disabled = false;
+  $("resultCard").hidden = false;
+
+  const meta = ev.source_meta || {};
+  $("meta").textContent = `文件：${meta.file_name} ｜ ${meta.rows} 行 × ${meta.columns} 列 ｜ 解析耗时 ${meta.parse_seconds}s` +
+    (meta.sampled ? ` ｜ ⚠️ 原始 ${meta.original_rows} 行，已随机采样 ${meta.rows} 行` : "");
+
+  // 分析计划（指令驱动规划）
+  const plan = ev.plan || {};
+  const planBox = $("planBox");
+  if (plan && plan.goal) {
+    const stepNames = { distribution: "分布", correlation: "相关性", trend: "时间趋势", category: "分类频数" };
+    planBox.hidden = false;
+    planBox.innerHTML =
+      `📋 分析计划：${plan.goal}<br>` +
+      (plan.focus_columns && plan.focus_columns.length ? `关注字段：${plan.focus_columns.join("、")}<br>` : "") +
+      (plan.analysis_steps && plan.analysis_steps.length ? `分析步骤：${plan.analysis_steps.map((s) => stepNames[s] || s).join("、")}<br>` : "") +
+      `趋势建模：${plan.modeling ? "开" : "关"} ｜ 智能解读：${plan.insight ? "开" : "关"}`;
+  } else {
+    planBox.hidden = true;
+  }
+
+  // 异常归因（P2）
+  const attr = ev.attribution || {};
+  const anomalies = attr.anomalies || {};
+  const attrBox = $("attrBox");
+  const keys = Object.keys(anomalies);
+  if (keys.length) {
+    attrBox.hidden = false;
+    attrBox.innerHTML = "⚠️ <b>异常归因</b><br>" + keys.map((c) => {
+      const a = anomalies[c];
+      let s = `${c}：离群值 ${a.outlier_count} 个（占比 ${(a.outlier_ratio * 100).toFixed(1)}%）`;
+      if (a.spike) s += `，末值较前均值突变 ${(a.spike.change_rate * 100).toFixed(1)}%`;
+      return s;
+    }).join("<br>") + (attr.insight ? `<br>🧠 归因分析：${attr.insight}` : "");
+  } else {
+    attrBox.hidden = true;
+  }
+
+  const links = $("links");
+  links.innerHTML = "";
+  const report = ev.report_paths || {};
+  for (const [name, rel] of Object.entries(report)) {
+    const a = document.createElement("a");
+    a.href = fileUrl(rel);
+    a.textContent = name === "md" ? "📄 下载 Markdown 报告"
+      : name === "docx" ? "📝 下载 Word 报告" : "📕 下载 PDF 报告";
+    links.appendChild(a);
+  }
+
+  renderECharts(ev.chart_data || {});
+
+  // 建模结果表
+  const mr = ev.model_results || {};
+  const tbl = $("modelTable");
+  tbl.innerHTML = "";
+  if (!mr.skipped && mr.results && Object.keys(mr.results).length) {
+    const rows = Object.entries(mr.results).map(([col, r]) =>
+      `<tr><td>${col}</td><td>${r.trend}</td><td>${r.slope}</td><td>${r.r2}</td>
+       <td>${r.significant ? "显著" : "不显著"}</td><td>${(r.forecast || []).join(" / ")}</td></tr>`).join("");
+    tbl.innerHTML = `<table><tr><th>字段</th><th>趋势</th><th>斜率</th><th>R²</th><th>显著性</th><th>未来 3 期预测</th></tr>${rows}</table>`;
+  }
+
+  // 图表网格
+  const charts = $("charts");
+  charts.innerHTML = "";
+  (ev.chart_paths || []).forEach((rel, i) => {
+    const fig = document.createElement("figure");
+    fig.className = "chart-box";
+    const img = document.createElement("img");
+    img.src = fileUrl(rel);
+    img.alt = rel;
+    img.onclick = () => { $("modalImg").src = img.src; $("modal").classList.add("open"); };
+    img.onerror = () => {
+      fig.style.opacity = "0.6";
+      fig.querySelector("figcaption").textContent = `${rel}（图片加载失败，可刷新重试）`;
+    };
+    const cap = document.createElement("figcaption");
+    cap.textContent = rel.replace("charts/", "").replace(".png", "");
+    fig.appendChild(img); fig.appendChild(cap);
+    charts.appendChild(fig);
+  });
+}
+
+// ---------- 历史任务 ----------
+async function loadHistory() {
+  const box = $("historyList");
+  try {
+    const resp = await fetch("/api/sessions", { headers: authHeaders() });
+    const data = await resp.json();
+    const list = data.sessions || [];
+    if (!list.length) { box.innerHTML = '<div style="color:var(--muted)">暂无历史任务</div>'; return; }
+    box.innerHTML = "";
+    list.forEach((t) => {
+      const div = document.createElement("div");
+      div.className = "step " + (t.status === "done" ? "done" : t.status === "failed" ? "failed" : "running");
+      div.style.cursor = "pointer";
+      const date = new Date(t.created_at * 1000).toLocaleString("zh-CN", { hour12: false });
+      const short = t.session_id.slice(0, 8);
+      const title = t.instruction ? t.instruction.slice(0, 22) : "(无指令)";
+      div.innerHTML = `<div class="head"><span>${short} · ${title}</span>
+        <span class="status">${t.status === "done" ? "✅" : t.status === "failed" ? "❌" : "⏳"}</span></div>
+        <div class="detail">${date}</div>`;
+      div.onclick = () => openHistory(t.session_id);
+      box.appendChild(div);
+    });
+  } catch (_) { box.innerHTML = '<div style="color:var(--muted)">历史加载失败</div>'; }
+}
+
+async function openHistory(sid) {
+  try {
+    const resp = await fetch(`/api/sessions/${sid}`, { headers: authHeaders() });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.detail || "加载失败");
+    sessionId = sid;
+    setBanner("ok", `已加载历史任务 ${sid.slice(0, 8)}（只读回看）`);
+    renderResult(data.result || {});
+  } catch (err) {
+    setBanner("err", err.message);
+  }
+}
+
+loadHistory();
+</script>
+<script src="/echarts.min.js"></script>
+<script>
+"use strict";
+// ---------- ECharts 交互式图表 ----------
+function renderECharts(cd) {
+  if (!window.echarts || !cd) return;
+  const jobs = [
+    { id: "chartDist", ok: (cd.distribution || []).length > 0, opt: () => distOption(cd.distribution) },
+    { id: "chartCorr", ok: cd.correlation && cd.correlation.columns && cd.correlation.columns.length > 1, opt: () => corrOption(cd.correlation) },
+    { id: "chartTrend", ok: cd.trend && cd.trend.x && cd.trend.x.length > 1, opt: () => trendOption(cd.trend) },
+    { id: "chartCats", ok: (cd.categories || []).length > 0, opt: () => catsOption(cd.categories) },
+  ];
+  jobs.forEach((j) => {
+    const el = $(j.id);
+    if (!j.ok) { el.hidden = true; return; }
+    el.hidden = false;
+    const chart = echarts.init(el);
+    chart.setOption(j.opt());
+    window.addEventListener("resize", () => chart.resize());
+  });
+}
+
+function distOption(dists) {
+  const grids = [], xAxes = [], yAxes = [], series = [];
+  dists.slice(0, 4).forEach((d, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    grids.push({ left: col * 50 + "%", top: row * 50 + "%", width: "46%", height: "42%" });
+    xAxes.push({ type: "category", gridIndex: i, data: d.bins.slice(0, -1), axisLabel: { show: false } });
+    yAxes.push({ type: "value", gridIndex: i, name: "频数" });
+    series.push({ type: "bar", xAxisIndex: i, yAxisIndex: i, data: d.counts, name: d.column, itemStyle: { color: "#4C72B0" } });
+  });
+  return {
+    title: { text: "数值分布（前 4 列）", left: "center", textStyle: { fontSize: 13 } },
+    tooltip: { trigger: "axis" },
+    legend: { top: 26 },
+    grid: grids, xAxis: xAxes, yAxis: yAxes, series,
+  };
+}
+
+function corrOption(corr) {
+  const cols = corr.columns;
+  const data = [];
+  corr.matrix.forEach((rowArr, i) => rowArr.forEach((v, j) => {
+    if (v !== null && v !== undefined) data.push([j, i, Number(v)]);
+  }));
+  return {
+    title: { text: "Spearman 相关性热力图", left: "center", textStyle: { fontSize: 13 } },
+    tooltip: { position: "top", formatter: (p) => `${cols[p.value[1]]} × ${cols[p.value[0]]}：${p.value[2]}` },
+    grid: { left: 100, right: 30, top: 40, bottom: 70 },
+    xAxis: { type: "category", data: cols, axisLabel: { rotate: 45 } },
+    yAxis: { type: "category", data: cols },
+    visualMap: { min: -1, max: 1, calculable: true, orient: "horizontal", left: "center", bottom: 0, inRange: { color: ["#2c7bb6", "#ffffbf", "#d7191c"] } },
+    series: [{ type: "heatmap", data, label: { show: true, fontSize: 9 } }],
+  };
+}
+
+function trendOption(trend) {
+  return {
+    title: { text: "时间趋势", left: "center", textStyle: { fontSize: 13 } },
+    tooltip: { trigger: "axis" },
+    legend: { top: 26 },
+    grid: { left: 60, right: 20, top: 50, bottom: 60 },
+    xAxis: { type: "category", data: trend.x, axisLabel: { rotate: 45 } },
+    yAxis: { type: "value" },
+    series: trend.series.map((s) => ({ name: s.name, type: "line", smooth: true, data: s.data, itemStyle: { color: s.color } })),
+  };
+}
+
+function catsOption(cats) {
+  const first = cats[0];
+  const items = first.items.slice().reverse();
+  return {
+    title: { text: `${first.column} 频数 Top${items.length}`, left: "center", textStyle: { fontSize: 13 } },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 100, right: 30, top: 40, bottom: 30 },
+    xAxis: { type: "value" },
+    yAxis: { type: "category", data: items.map((x) => x.value) },
+    series: [{ type: "bar", data: items.map((x) => x.count), itemStyle: { color: "#55A868" } }],
+  };
+}
+</script>
+</body>
+</html>

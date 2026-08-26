@@ -1,0 +1,45 @@
+# DataFlow Agent 一键部署（企业级）
+# 依赖：宿主机 MySQL（.env 的 DB_HOST 默认 127.0.0.1，容器内改为 host.docker.internal）
+services:
+  dataflow-agent:
+    build: .
+    container_name: dataflow-agent
+    ports:
+      - "8123:8123"
+    env_file:
+      - .env
+    environment:
+      # 容器内访问宿主机 MySQL（Windows/Mac Docker Desktop 支持）
+      DB_HOST: host.docker.internal
+      REDIS_HOST: host.docker.internal
+    volumes:
+      - ./output:/app/output   # 会话产物与 SQLite 持久化
+      - ./upload:/app/upload   # 上传文件
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8123/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # 任务队列 Worker（独立进程消费 Redis 任务）
+  dataflow-worker:
+    build: .
+    container_name: dataflow-worker
+    command: ["python", "-m", "arq", "app.queue.worker.WorkerSettings"]
+    env_file:
+      - .env
+    environment:
+      DB_HOST: host.docker.internal
+      REDIS_HOST: host.docker.internal
+    volumes:
+      - ./output:/app/output
+      - ./upload:/app/upload
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    depends_on:
+      - dataflow-agent

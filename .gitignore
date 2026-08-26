@@ -1,0 +1,11 @@
+# 忽略运行时产物
+__pycache__/
+output/
+upload/
+.env
+.secret_key
+logs/
+*.log
+.venv/
+venv/
+*.pyc
